@@ -3,7 +3,7 @@
 Laravel 学び直し用のリポジトリです。WSL 上の環境構築手順と、学習ダッシュボードで進めた内容のメモをここに残します。あとから見直して復習するための記録です。
 
 - 学習の進め方：ダッシュボードのモジュール順に、1日1時間ペースを目安
-- 進捗サマリ：**1 / 14 モジュール完了**（フェーズ1 進行中）
+- 進捗サマリ：**2 / 14 モジュール完了**（フェーズ1 進行中）
 
 ---
 
@@ -171,6 +171,123 @@ $user->toArray();
 // 件数で確認する
 App\Models\User::count(); // 0 なら空
 ```
+
+### 2. ルーティングとコントローラ — 2026-12-03 ✅ 完了
+
+**やったこと**
+
+- `routes/web.php` に `Route::resource('articles', ArticleController::class)` を追加し、記事CRUDの7ルートを一括定義
+- `php artisan make:controller ArticleController` でコントローラを生成
+- `php artisan route:list` で7つのルートが正しく定義されていることを確認
+- ブラウザで `/articles`、`/articles/create`、`/articles/1`、`/articles/1/edit` にアクセスし、各アクションが呼ばれることを確認
+
+**Rails との違いメモ**
+
+- Laravel の `Route::resource()` は Rails の `resources` に相当するが、コントローラクラスを第2引数に渡す必要がある
+- Laravel のルートファイルは `routes/web.php`、Rails は `config/routes.rb`
+- Laravel の `route()` ヘルは Rails の `article_path` / `articles_path` に相当する
+- Laravel の暗黙的ルートモデルバインディングは、コントローラの引数に型ヒントでモデルを指定すると自動的に解決される
+
+**つまずいた点・注意点**
+
+- `Route::resource()` を書いただけではコントローラが存在しないため、`php artisan route:list` が `ReflectionException` を出す。先に `php artisan make:controller` を実行する必要がある
+- コントローラの名前空間は `App\Http\Controllers` でなければならない
+
+#### 手を動かす課題：記事CRUDのルートを Route::resource で定義し、php artisan route:list で確認する
+
+**1. routes/web.php に resource ルートを追加**
+
+```php
+<?php
+
+use Illuminate\Support\Facades\Route;
+
+Route::resource('articles', App\Http\Controllers\ArticleController::class);
+```
+
+**2. コントローラを生成**
+
+```bash
+php artisan make:controller ArticleController
+```
+
+**3. ルート一覧を確認**
+
+```bash
+php artisan route:list
+```
+
+以下の7ルートが表示されることを確認する。
+
+| HTTPメソッド | URL | アクション | ルート名 |
+|---|---|---|---|
+| GET | `/articles` | `index` | `articles.index` |
+| GET | `/articles/create` | `create` | `articles.create` |
+| POST | `/articles` | `store` | `articles.store` |
+| GET | `/articles/{article}` | `show` | `articles.show` |
+| GET | `/articles/{article}/edit` | `edit` | `articles.edit` |
+| PUT/PATCH | `/articles/{article}` | `update` | `articles.update` |
+| DELETE | `/articles/{article}` | `destroy` | `articles.destroy` |
+
+**4. コントローラに7つのアクションを実装**
+
+```php
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+
+class ArticleController extends Controller
+{
+    public function index()
+    {
+        return '記事一覧ページ';
+    }
+
+    public function create()
+    {
+        return '記事作成フォーム';
+    }
+
+    public function store(Request $request)
+    {
+        return '記事を保存しました';
+    }
+
+    public function show(string $id)
+    {
+        return '記事詳細: ID = ' . $id;
+    }
+
+    public function edit(string $id)
+    {
+        return '記事編集フォーム: ID = ' . $id;
+    }
+
+    public function update(Request $request, string $id)
+    {
+        return '記事を更新しました: ID = ' . $id;
+    }
+
+    public function destroy(string $id)
+    {
+        return '記事を削除しました: ID = ' . $id;
+    }
+}
+```
+
+**5. ブラウザで動作確認**
+
+```bash
+php artisan serve
+```
+
+- `http://127.0.0.1:8000/articles` → "記事一覧ページ"
+- `http://127.0.0.1:8000/articles/create` → "記事作成フォーム"
+- `http://127.0.0.1:8000/articles/1` → "記事詳細: ID = 1"
+- `http://127.0.0.1:8000/articles/1/edit` → "記事編集フォーム: ID = 1"
+
 
 <!-- 次のモジュールからは、この形式で上に追記する：
 
