@@ -1,6 +1,6 @@
 # Laravel 学習リポジトリ（WSL環境）
 
-Laravel 学び直し用のリポジトリです。WSL 上の環境構築手順と、学習ダッシュボードで進めた内容のメモをここに残します。あとから見直して復習するための記録です。
+Laravel 学び直し用のリポジトリです。WSL 上の環境構築手順と、学習ダッシュボードで進めた内容のメモをここに残します。あとから見直して復習するめの記録です。
 
 - 学習の進め方：ダッシュボードのモジュール順に、1日1時間ペースを目安
 - 進捗サマリ：**2 / 14 モジュール完了**（フェーズ1 進行中）
@@ -25,29 +25,10 @@ Laravel 学び直し用のリポジトリです。WSL 上の環境構築手順�
 - バージョン管理まわりは、rbenv のような役割を mise が、gem/Bundler の役割を Composer が担う
 - `php artisan` が Rails の `rails` / `rake` コマンドに相当する
 
-**フレームワーク比較**
-
-| 作業内容          | Ruby on Rails                      | Laravel                                              | Next.js                                 |
-| ------------- | ---------------------------------- | ---------------------------------------------------- | --------------------------------------- |
-| プロジェクトの新規作成   | `rails new <app_name>`             | `composer create-project laravel/laravel <app_name>` | `npx create-next-app@latest <app_name>` |
-| コントローラーの生成    | `rails generate controller <Name>` | `php artisan make:controller <Name>`                 | なし（API Route は手書き）                      |
-| ルートの定義        | `config/routes.rb` に記述             | `routes/web.php` などに記述                               | ファイル配置で自動（`app/page.tsx` など）            |
-| コンポーネントの生成    | View/Partial（手書きが基本）               | Blade コンポーネント（手書き）                                   | なし（手書きまたは独自テンプレート）                      |
-| モデルの生成        | `rails generate model <Name>`      | `php artisan make:model <Name>`                      | なし（Prismaなど別途ORMを使う場合あり）                |
-| マイグレーションの生成   | `rails generate migration <Name>`  | `php artisan make:migration <Name>`                  | なし（Prismaなど別途ORMを使う場合あり）                |
-| インタラクティブコンソール | `rails console`                    | `php artisan tinker`                                 | なし（Node.js の `node` コマンドで代替）            |
-| 開発サーバー起動      | `rails server`                     | `php artisan serve`                                  | `npm run dev`                           |
-| 本番ビルド         | なし（インタプリタ型）                        | なし（インタプリタ型）                                          | `npm run build`                         |
-| 本番サーバー起動      | `rails server`（productionモード）      | `php artisan serve`                                  | `npm start`                             |
-
 **つまずいた点・注意点**
 
 - `apt update` を忘れるとパッケージが 404 Not Found で取得できない
 - PHP 拡張（mbstring、openssl、pdo、xml、curl、zip など）は、依存ライブラリを入れておけばビルド時に有効になる。確認は `php -m`
-
-**詳細**
-
-- 具体的な手順は下の「セットアップ手順」に記録
 
 #### 手を動かす課題：tinker で User モデルを1件作って取得する
 
@@ -85,91 +66,30 @@ $user = App\Models\User::factory()->create([
 **3. 作成した User を取得・確認**
 
 ```php
-// 最初の1件を取得して配列で確認
+// 最初の1を取得して配列で確認
 App\Models\User::first()->toArray();
 
 // 全件取得
 App\Models\User::all();
-
-// 作成直後の変数を確認（同じセッション内のみ有効）
-$user->toArray();
 ```
 
 **4. User を削除**
-
-方法 A: インスタンスから削除
 
 ```php
 $user = App\Models\User::first();
 $user->delete();
 ```
 
-方法 B: 主キーを指定して削除
-
-```php
-App\Models\User::destroy(1);
-```
-
-方法 C: クエリビルダで削除
-
-```php
-App\Models\User::where('email', 'test@example.com')->delete();
-```
-
 **5. 削除を確認**
 
 ```php
-// レコードが空か確認（null が返れば削除成功）
-App\Models\User::first();
-
-// 件数を確認（0 なら削除成功）
-App\Models\User::count();
+App\Models\User::count(); // 0 なら空
 ```
 
 **6. Tinker を終了**
 
 ```php
 exit
-```
-
-**補足: ID を 1 から振り直したい場合**
-
-Laravel の `id` は通常、DB の auto-increment（自動採番）で管理されます。一度レコードを削除すると、次に作成したレコードの ID は連番で進み、`2` や `3` になることがあります。
-
-ID を 1 からにしたい場合は、テーブルを作り直すのが最も簡単です。
-
-```bash
-php artisan migrate:fresh
-```
-
-その後、再度 Tinker で作成すると ID が 1 から始まります。
-
-**トラブルシューティング**
-
-`Undefined variable $user` / `Call to a member function toArray() on null`
-
-Tinker を `exit` して再起動した場合、変数 `$user` はリセットされます。
-
-解決策：変数に代入せず、直接モデル経由で取得してください。
-
-```php
-App\Models\User::first()->toArray();
-```
-
-または、再度変数に代入してから確認してください。
-
-```php
-$user = App\Models\User::first();
-$user->toArray();
-```
-
-`Call to a member function toArray() on null` が削除後に出た場合
-
-これは削除成功の証拠です。`first()` が `null` を返す = テーブルにレコードがない状態です。
-
-```php
-// 件数で確認する
-App\Models\User::count(); // 0 なら空
 ```
 
 ### 2. ルーティングとコントローラ — 2026-12-03 ✅ 完了
@@ -185,7 +105,7 @@ App\Models\User::count(); // 0 なら空
 
 - Laravel の `Route::resource()` は Rails の `resources` に相当するが、コントローラクラスを第2引数に渡す必要がある
 - Laravel のルートファイルは `routes/web.php`、Rails は `config/routes.rb`
-- Laravel の `route()` ヘルは Rails の `article_path` / `articles_path` に相当する
+- Laravel の `route()` ヘルパは Rails の `article_path` / `articles_path` に相当する
 - Laravel の暗黙的ルートモデルバインディングは、コントローラの引数に型ヒントでモデルを指定すると自動的に解決される
 
 **つまずいた点・注意点**
@@ -288,30 +208,20 @@ php artisan serve
 - `http://127.0.0.1:8000/articles/1` → "記事詳細: ID = 1"
 - `http://127.0.0.1:8000/articles/1/edit` → "記事編集フォーム: ID = 1"
 
+#### Laravel と Rails の対応表
 
-<!-- 次のモジュールからは、この形式で上に追記する：
-
-### N. モジュール名 — YYYY-MM-DD ✅ 完了（または 🔄 学習中）
-
-**やったこと**
--
-
-**学んだこと・Rails との違い**
--
-
-**つまずいた点・注意点**
--
-
-#### 手を動かす課題：課題名
--
-
--->
+| 項目 | Laravel | Rails |
+|---|---|---|
+| resourceルート定義 | `Route::resource('articles', ...)` | `resources :articles` |
+| コントローラ生成 | `php artisan make:controller` | `rails generate controller` |
+| ルート確認 | `php artisan route:list` | `rails routes` |
+| 開発サーバー起動 | `php artisan serve` | `rails server` |
+| ルートヘルパ | `route('articles.show', $article)` | `article_path(@article)` |
+| URLパラメータ取得 | `show(string $id)` 引数で受け取る | `params[:id]` |
 
 ---
 
 ## セットアップ手順（モジュール1の詳細記録）
-
-このドキュメントは、WSL（Ubuntu）上に `mise` を使って PHP と Composer をインストールし、Laravel プロジェクトを作成するまでの手順をまとめたものです。
 
 ### 1. 前提条件
 
@@ -334,8 +244,6 @@ source ~/.bashrc
 
 ### 3. PHP ビルドに必要な依存パッケージのインストール
 
-mise で PHP をソースからビルドするために必要なライブラリをインストールします。
-
 ```bash
 sudo apt update
 sudo apt install -y \
@@ -346,61 +254,22 @@ sudo apt install -y \
   pkg-config re2c zlib1g-dev libwebp-dev
 ```
 
-> **注意:** `apt update` を忘れると、パッケージが 404 Not Found で取得できないことがあります。
-
 ### 4. PHP のインストール
 
 ```bash
 mise use -g php@8.3
 ```
 
-バージョン確認:
-
-```bash
-php -v
-```
-
 ### 5. Composer のインストール（すでにインストール済みのため参考）
-
-PHP と一緒に Composer もインストールされている場合があります。以下で確認してください。
 
 ```bash
 composer -V
 ```
 
-もしインストールされていない場合は、以下の方法で mise にプラグインを追加してインストールできます。
-
-```bash
-mise plugin install composer https://github.com/rajibahmed/asdf-composer.git
-mise use -g composer
-```
-
 ### 6. Laravel プロジェクトの作成
-
-#### 方法 A: Composer create-project を使う場合（推奨）
 
 ```bash
 composer create-project laravel/laravel my-app
-cd my-app
-```
-
-#### 方法 B: Laravel Installer を使う場合
-
-```bash
-composer global require laravel/installer
-```
-
-パスを通すため、`.bashrc` に以下を追加します。
-
-```bash
-echo 'export PATH="$HOME/.config/composer/vendor/bin:$PATH"' >> ~/.bashrc
-source ~/.bashrc
-```
-
-プロジェクト作成:
-
-```bash
-laravel new my-app
 cd my-app
 ```
 
@@ -409,48 +278,6 @@ cd my-app
 ```bash
 php artisan serve
 ```
-
-ブラウザで `http://localhost:8000` にアクセスすると、Laravel のウェルカムページが表示されます。
-
-### 8. プロジェクトの削除
-
-必要に応じてプロジェクトディレクトリを丸ごと削除できます。
-
-```bash
-rm -rf my-app
-```
-
-### 9. トラブルシューティング
-
-#### apt で 404 Not Found が出る
-
-パッケージリストが古くなっている可能性があります。以下を実行してください。
-
-```bash
-sudo apt update
-```
-
-#### Laravel で SQLite 関連のエラーが出る
-
-以下をインストールしてください。
-
-```bash
-sudo apt install sqlite3
-```
-
-#### PHP 拡張が不足している
-
-Laravel に必要な主要な拡張`mbstring`, `openssl`, `pdo`, `xml`, `curl`, `zip` など）は、依存ライブラリを入れておけばビルド時に有効になります。確認する場合は以下を実行してください。
-
-```bash
-php -m
-```
-
-### 10. 参考リンク
-
-- [mise 公式ドキュメント](https://mise.jdx.dev/)
-- [Laravel 公式ドキュメント](https://laravel.com/docs)
-- [Composer 公式ドキュメント](https://getcomposer.org/doc/)
 
 ---
 
