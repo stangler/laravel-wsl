@@ -6,9 +6,18 @@ use Illuminate\Http\Request;
 
 class ArticleController extends Controller
 {
+    private function articles(): array
+    {
+        return [
+            ['id' => 1, 'title' => 'Bladeの基本', 'body' => 'レイアウト継承は <strong>@extends</strong> を使う'],
+            ['id' => 2, 'title' => 'コンポーネント', 'body' => '<em>x-card</em> とスロットで部品化'],
+            ['id' => 3, 'title' => 'ディレクティブ', 'body' => '@foreach と @if で繰り返しと分岐'],
+        ];
+    }
+
     public function index()
     {
-        return '記事一覧ページ';
+        return view('articles.index', ['articles' => $this->articles()]);
     }
 
     public function create()
@@ -23,7 +32,11 @@ class ArticleController extends Controller
 
     public function show(string $id)
     {
-        return '記事詳細: ID = ' . $id;
+        $article = collect($this->articles())->firstWhere('id', (int) $id);
+
+        abort_if($article === null, 404);
+
+        return view('articles.show', ['article' => $article]);
     }
 
     public function edit(string $id)

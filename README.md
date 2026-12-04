@@ -221,6 +221,214 @@ php artisan serve
 
 ---
 
+### 3. ビュー・テンプレート（Blade） — 2026-12-04 ✅ 完了
+
+**やったこと**
+
+- `resources/views/layouts/app.blade.php` に共通レイアウトを作成（`@yield` で差し込み位置を指定）
+- `resources/views/components/card.blade.php` にコンポーネントを作成（`$slot` で中身を受け取る）
+- `resources/views/articles/index.blade.php`（一覧）と `show.blade.php`（詳細）を `@extends` / `@section` で作成
+- `ArticleController` の `index` / `show` を `view()` で Blade を返すよう変更（記事データは配列で固定、存在しない ID は 404）
+- `php artisan view:cache` で Blade の構文エラーがないことを確認
+- ブラウザで `/articles`、`/articles/1`、`/articles/99`（404）を確認
+
+**Rails との違いメモ**
+
+- Laravel は子ビューで `@extends('layouts.app')` と明示する。Rails はコントローラ名と同名のレイアウト（`layouts/articles.html.erb`）が自動で適用される
+- Laravel の `@yield` / `@section` は、Rails の `yield` / `content_for` に相当する
+- Laravel の `<x-card>`（`resources/views/components/`）は、Rails のパーシャル（`render layout:` でブロックを渡す形）に相当する。中身は `$slot` で受け取る
+- 値の出力は `{{ }}` が自動エスケープ、`{!! !!}` がエスケープなし。Rails では `<%= %>` が自動エスケープ、`raw` がエスケープなし
+- Laravel の `route('articles.show', $id)` は、Rails の `article_path(id)` に相当する
+- `@foreach` / `@forelse` / `@if` は、Rails の `each` / `if` に相当する
+
+**つまずいた点・注意点**
+
+- Blade の構文エラーは `php artisan view:cache` で事前に検出できる（確認後は `php artisan view:clear` で元に戻す）
+- コンポーネントは `resources/views/components/` に置くと `<x-card>` で呼べる。名前付きスロットは `<x-slot:title>`
+- `{!! !!}` は信頼できる HTML にだけ使う。ユーザー入力を出すと XSS の原因になる
+- 存在しない ID は `abort_if($article === null, 404)` で 404 にする
+
+#### 手を動かす課題：記事一覧・詳細画面を共通レイアウト付きで作る
+
+**1. ディレクトリを作成**
+
+```bash
+mkdir -p resources/views/layouts resources/views/components resources/views/articles
+```
+
+**2. 共通レイアウト（`resources/views/layouts/app.blade.php`）**
+
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@yield('title') | Articles</title>
+    <style>
+        body { font-family: sans-serif; margin: 0; color: #222; }
+        header { background: #ff2d20; padding: 12px 24px; }
+        header a { color: #fff; font-weight: bold; text-decoration: none; }
+        main { max-width: 720px; margin: 24px auto; padding: 0 16px; }
+        footer { text-align: center; color: #888; padding: 24px; }
+        .card { border: 1px solid #ddd; border-radius: 8px; padding: 16px; }
+    </style>
+</head>
+<body>
+    <header><a href="{{ route('articles.index') }}">Articles</a></header>
+    <main>
+        @yield('content')
+    </main>
+    <footer>laravel-wsl</footer>
+</body>
+</html>
+```
+
+**3. コンポーネント（`resources/views/components/card.blade.php`）**
+
+```html
+<div class="card">
+    <h2>{{ $title }}</h2>
+    <div>{{ $slot }}</div>
+</div>
+```
+
+**4. 一覧（`resources/views/articles/index.blade.php`）**
+
+```html
+@extends('layouts.app')
+
+@section('title', '記事一覧')
+
+@section('content')
+    <h1>記事一覧</h1>
+
+    @if (count($articles) === 0)
+        <p>記事なし</p>
+    @else
+        <ul>
+            @foreach ($articles as $article)
+                <li>
+                    <a href="{{ route('articles.show', $article['id']) }}">{{ $article['title'] }}</a>
+                </li>
+            @endforeach
+        </ul>
+    @endif
+@endsection
+```
+
+**5. 詳細（`resources/views/articles/show.blade.php`）**
+
+```html
+@extends('layouts.app')
+
+@section('title', $article['title'])
+
+@section('content')
+    <x-card>
+        <x-slot:title>{{ $article['title'] }}</x-slot:title>
+
+        <p>{!! $article['body'] !!}</p>
+        <p>エスケープ表示: {{ $article['body'] }}</p>
+    </x-card>
+
+    <p><a href="{{ route('articles.index') }}">一覧へ戻る</a></p>
+@endsection
+```
+
+**6. コントローラ（`app/Http/Controllers/ArticleController.php`）**
+
+```php
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+
+class ArticleController extends Controller
+{
+    private function articles(): array
+    {
+        return [
+            ['id' => 1, 'title' => 'Bladeの基本', 'body' => 'レイアウト継承は <strong>@extends</strong> を使う'],
+            ['id' => 2, 'title' => 'コンポーネント', 'body' => '<em>x-card</em> とスロットで部品化'],
+            ['id' => 3, 'title' => 'ディレクティブ', 'body' => '@foreach と @if で繰り返しと分岐'],
+        ];
+    }
+
+    public function index()
+    {
+        return view('articles.index', ['articles' => $this->articles()]);
+    }
+
+    public function create()
+    {
+        return '記事作成フォーム';
+    }
+
+    public function store(Request $request)
+    {
+        return '記事を保存しました';
+    }
+
+    public function show(string $id)
+    {
+        $article = collect($this->articles())->firstWhere('id', (int) $id);
+
+        abort_if($article === null, 404);
+
+        return view('articles.show', ['article' => $article]);
+    }
+
+    public function edit(string $id)
+    {
+        return '記事編集フォーム: ID = ' . $id;
+    }
+
+    public function update(Request $request, string $id)
+    {
+        return '記事を更新しました: ID = ' . $id;
+    }
+
+    public function destroy(string $id)
+    {
+        return '記事を削除しました: ID = ' . $id;
+    }
+}
+```
+
+**7. Blade の構文チェック**
+
+```bash
+php artisan view:cache && php artisan view:clear
+```
+
+**8. ブラウザで動作確認**
+
+```bash
+php artisan serve
+```
+
+- `http://127.0.0.1:8000/articles` → 一覧、リンク3件、共通ヘッダー・フッター
+- `http://127.0.0.1:8000/articles/1` → 詳細、カード表示。`{!! !!}` は太字、`{{ }}` はタグが文字のまま表示
+- `http://127.0.0.1:8000/articles/99` → 404
+
+#### Laravel と Rails の対応表（ビュー）
+
+| 項目 | Laravel（Blade） | Rails（ERB） |
+|---|---|---|
+| レイアウトの適用 | 子ビューに `@extends('layouts.app')` | コントローラ名と同名のレイアウトが自動適用 |
+| 差し込み位置 | `@yield('content')` | `yield` |
+| タイトルの差し替え | `@section('title', ...)` | `content_for :title` |
+| 値の出力（エスケープあり） | `{{ $x }}` | `<%= x %>` |
+| 値の出力（エスケープなし） | `{!! $x !!}` | `<%= raw x %>` |
+| 繰り返し | `@foreach` / `@forelse` | `each` |
+| 条件分岐 | `@if` | `if` |
+| 部品化 | `<x-card>` + `$slot` | パーシャル + `render layout:` |
+| ルートヘルパ | `route('articles.show', $id)` | `article_path(id)` |
+
+---
+
 ## セットアップ手順（モジュール1の詳細記録）
 
 ### 1. 前提条件
