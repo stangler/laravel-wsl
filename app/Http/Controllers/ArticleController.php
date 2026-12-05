@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreArticleRequest;
 use Illuminate\Http\Request;
 
 class ArticleController extends Controller
@@ -22,10 +23,10 @@ class ArticleController extends Controller
 
     public function create()
     {
-        return '記事作成フォーム';
+        return view('articles.create');
     }
 
-    public function store(Request $request)
+    public function store(StoreArticleRequest $request)
     {
         return '記事を保存しました';
     }

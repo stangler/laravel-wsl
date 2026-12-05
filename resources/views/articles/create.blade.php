@@ -1,0 +1,54 @@
+@extends('layouts.app')
+
+@section('title', '記事作成')
+
+@section('content')
+    <h1>記事作成</h1>
+
+    {{-- バリデーションエラーの一覧（件数と各項目のメッセージ） --}}
+    @if ($errors->any())
+        <div class="alert-error">
+            <p>入力内容に {{ $errors->count() }} 件のエラーがあります。</p>
+            <ul>
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    <form method="POST" action="{{ route('articles.store') }}">
+        @csrf
+
+        <div class="field">
+            <label for="title">タイトル</label>
+            <input
+                type="text"
+                id="title"
+                name="title"
+                value="{{ old('title') }}"
+                class="@error('title') is-invalid @enderror"
+            >
+            @error('title')
+                <p class="error-message">{{ $message }}</p>
+            @enderror
+        </div>
+
+        <div class="field">
+            <label for="body">本文</label>
+            <textarea
+                id="body"
+                name="body"
+                rows="6"
+                class="@error('body') is-invalid @enderror"
+            >{{ old('body') }}</textarea>
+            @error('body')
+                <p class="error-message">{{ $message }}</p>
+            @enderror
+        </div>
+
+        <button type="submit">保存する</button>
+    </form>
+
+    <p><a href="{{ route('articles.index') }}">一覧へ戻る</a></p>
+@endsection

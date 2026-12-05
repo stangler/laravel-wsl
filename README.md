@@ -3,7 +3,7 @@
 Laravel 学び直し用のリポジトリです。WSL 上の環境構築手順と、学習ダッシュボードで進めた内容のメモをここに残します。あとから見直して復習するための記録です。
 
 - 学習の進め方：ダッシュボードのモジュール順に、1日1時間ペースを目安
-- 進捗サマリ：**3 / 14 モジュール完了**（フェーズ1 進行中）
+- 進捗サマリ：**4 / 14 モジュール完了**（フェーズ1 進行中）
 
 ---
 
@@ -426,6 +426,264 @@ php artisan serve
 | 条件分岐 | `@if` | `if` |
 | 部品化 | `<x-card>` + `$slot` | パーシャル + `render layout:` |
 | ルートヘルパ | `route('articles.show', $id)` | `article_path(id)` |
+
+---
+
+### 4. バリデーションとフォーム — 2026-12-06 ✅ 完了
+
+**やったこと**
+
+- `php artisan make:request StoreArticleRequest` で FormRequest を作成し、`title`（必須・最大100文字）と `body`（必須）のルールを `rules()` に定義
+- `authorize()` の初期値が `false` のため `true` に変更（変更を忘れると 403 になる）
+- `ArticleController::store()` の引数を `Request` から `StoreArticleRequest` に変更。コントローラにはバリデーションの記述を置かず、FormRequest に任せた
+- `ArticleController::create()` で `view('articles.create')` を返すように変更し、`resources/views/articles/create.blade.php` に投稿フォームを作成
+- 入力値は `old('title')` / `old('body')` で復元、エラーは `@error` で項目ごとに表示。エラー件数の一覧も `$errors->any()` で表示
+- `php artisan lang:publish` で `lang/en` を生成したうえで `lang/ja` を作成し、`.env` と `.env.example` の `APP_LOCALE` / `APP_FALLBACK_LOCALE` を `ja` に変更
+- 空送信・title 101文字・正常値の3パターンを確認（結果は下の「手を動かす課題」の手順9）
+
+**Rails との違いメモ**
+
+- 一番大きい違いは、**バリデーションを書く場所**。Rails はモデルに `validates :title, presence: true, length: { maximum: 100 }` と書き、モデル自身が `valid?` / `errors` を持つ。Laravel のモデルにはバリデーション機構がなく、リクエスト（FormRequest）か `$request->validate()` に書く。同じ「入力チェック」でも、Rails はデータの整合性、Laravel はリクエストの検証、という責務の切り方になっている
+- **Strong Parameters と `$fillable` は別物**。Rails の `params.require(:article).permit(:title, :body)` は「コントローラで代入を許可する属性を絞る」仕組みで、バリデーションとは独立している。Laravel の同等品はコントローラではなくモデル側の `$fillable` / `$guarded` で、`Article::create($request->validated())` のように一括代入する。つまり Rails は「許可（Strong Parameters）＋検証（モデル）」、Laravel は「検証（FormRequest）＋許可（モデルの `$fillable`）」と、担当するクラスが入れ替わる
+- FormRequest の `authorize()` は Rails の Strong Parameters ではなく、Pundit / CanCanCan に近い認可の入り口。`false` を返すと 403 になる
+- 検証失敗時の挙動も違う。Rails は `render :new, status: :unprocessable_entity` で同じ画面を描き直す（フォームオブジェクトが値を保持しているので入力値は自動で残る）。Laravel は 302 でフォームへリダイレクトし、セッションに `$errors` と旧入力を持たせる。入力値の復元は自動ではなく、Blade 側で `old()` を呼ぶ必要がある
+- エラーの持ち主も違う。Rails は `@article.errors`（モデルインスタンスに紐づく）、Laravel は `$errors`（`ViewErrorBag`。セッション経由で全ビューに共有されるので、モデルとは無関係）
+- 日本語化は、Rails が `config/locales/ja.yml` と `config.i18n.default_locale = :ja`、Laravel が `lang/ja/*.php` と `APP_LOCALE=ja`。項目名の置き換えは、Rails の `human_attribute_name` / `activerecord.attributes` に対して、Laravel は `lang/ja/validation.php` の `attributes` 配列
+
+**つまずいた点・注意点**
+
+- `make:request` が生成する `authorize()` は `return false;` になっている。ここを `true` にしないと、ルール以前に 403 で弾かれる
+- `APP_LOCALE=ja` にしても `lang/ja/validation.php` が無ければメッセージは英語（`fallback_locale`）のまま。言語ファイルの追加とロケール設定はセットで行う
+- `max` のメッセージは `validation.max` ではなく、値の型ごとの `max.array` / `max.file` / `max.numeric` / `max.string` から選ばれる。文字列には `max.string` が使われるので、そこを訳さないと日本語にならない。`max` 配下の4キーとも訳しておくと安全
+- `textarea` の `old()` は属性では入らない。`<textarea>{{ old('body') }}</textarea>` のようにタグの中に書く
+- 検証失敗時は 302 で戻るだけなので、curl で確認するときは `-L` を付けない。`-L` を付けるとリダイレクト先へ同じ POST を再送しようとして 405 になる。POST の後に GET でフォームを開き直して、`$errors` と `old()` を確認する
+- `.env` は Git 管理外なので、`APP_LOCALE` を変えたら `.env.example` も合わせて更新しておく（設定を配布する側の値になる）
+
+#### 手を動かす課題：投稿フォームに FormRequest でバリデーションを入れ、エラー時に入力値を残す
+
+**1. FormRequest を生成**
+
+```bash
+php artisan make:request StoreArticleRequest
+```
+
+**2. `authorize()` と `rules()` を実装（`app/Http/Requests/StoreArticleRequest.php`）**
+
+```php
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class StoreArticleRequest extends FormRequest
+{
+    /**
+     * このリクエストを実行する権限があるかを判定する。
+     */
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * 適用するバリデーションルール。
+     *
+     * @return array<string, array<int, string>>
+     */
+    public function rules(): array
+    {
+        return [
+            'title' => ['required', 'string', 'max:100'],
+            'body' => ['required', 'string'],
+        ];
+    }
+}
+```
+
+**3. 日本語の言語ファイルを作成**
+
+まず英語の言語ファイルを publish する（`lang/en` が作られる）。
+
+```bash
+php artisan lang:publish
+```
+
+次に `lang/ja` を作り、`lang/en` を元に日本語化する。
+
+```bash
+mkdir -p lang/ja
+```
+
+`lang/ja/validation.php`（このモジュールで使うキーを抜粋）
+
+```php
+<?php
+
+return [
+
+    'max' => [
+        'array' => ':attributeは:max個以下でなくてはなりません。',
+        'file' => ':attributeは:maxキロバイト以下でなくてはなりません。',
+        'numeric' => ':attributeは:max以下でなくてはなりません。',
+        'string' => ':attributeは:max文字以下でなくてはなりません。',
+    ],
+
+    'required' => ':attributeは必須です。',
+    'string' => ':attributeは文字列でなくてはなりません。',
+
+    // :attribute に入れる項目名
+    'attributes' => [
+        'title' => 'タイトル',
+        'body' => '本文',
+    ],
+
+];
+```
+
+> このリポジトリの `lang/ja/validation.php` は、`lang/en/validation.php` の全キーを同じ順番で日本語にしたもの。上の抜粋だけでもこのモジュールの3パターンは日本語で表示されるが、他のルールを使うとキー名がそのまま出るので、必要になった時点で訳を足していく。
+
+`lang/ja/auth.php` / `passwords.php` / `pagination.php` も同じ要領で作成する（全文はリポジトリを参照）。
+
+**4. ロケールを `ja` に変更（`.env` と `.env.example`）**
+
+```dotenv
+APP_LOCALE=ja
+APP_FALLBACK_LOCALE=ja
+```
+
+**5. コントローラを FormRequest 受け取りに変更（`app/Http/Controllers/ArticleController.php`）**
+
+```php
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\StoreArticleRequest;
+use Illuminate\Http\Request;
+
+class ArticleController extends Controller
+{
+    // index / show / edit / update / destroy はモジュール3のまま
+
+    public function create()
+    {
+        return view('articles.create');
+    }
+
+    public function store(StoreArticleRequest $request)
+    {
+        return '記事を保存しました';
+    }
+}
+```
+
+> `use Illuminate\Http\Request;` は `update()` で使っているので残す。`update()` まで FormRequest 化すると、この時点では使わないクラスが増えるので分けている。
+
+**6. 投稿フォーム（`resources/views/articles/create.blade.php`）**
+
+```html
+@extends('layouts.app')
+
+@section('title', '記事作成')
+
+@section('content')
+    <h1>記事作成</h1>
+
+    {{-- バリデーションエラーの一覧（件数と各項目のメッセージ） --}}
+    @if ($errors->any())
+        <div class="alert-error">
+            <p>入力内容に {{ $errors->count() }} 件のエラーがあります。</p>
+            <ul>
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    <form method="POST" action="{{ route('articles.store') }}">
+        @csrf
+
+        <div class="field">
+            <label for="title">タイトル</label>
+            <input
+                type="text"
+                id="title"
+                name="title"
+                value="{{ old('title') }}"
+                class="@error('title') is-invalid @enderror"
+            >
+            @error('title')
+                <p class="error-message">{{ $message }}</p>
+            @enderror
+        </div>
+
+        <div class="field">
+            <label for="body">本文</label>
+            <textarea
+                id="body"
+                name="body"
+                rows="6"
+                class="@error('body') is-invalid @enderror"
+            >{{ old('body') }}</textarea>
+            @error('body')
+                <p class="error-message">{{ $message }}</p>
+            @enderror
+        </div>
+
+        <button type="submit">保存する</button>
+    </form>
+
+    <p><a href="{{ route('articles.index') }}">一覧へ戻る</a></p>
+@endsection
+```
+
+**7. レイアウトにエラー表示用のスタイルを追記（`resources/views/layouts/app.blade.php` の `<style>` 内）**
+
+```css
+.field { margin-bottom: 16px; }
+.field label { display: block; font-weight: bold; margin-bottom: 4px; }
+.field input[type="text"], .field textarea { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ccc; border-radius: 4px; font: inherit; }
+.is-invalid { border-color: #d32f2f; }
+.error-message { color: #d32f2f; font-size: 0.9rem; margin: 4px 0 0; }
+.alert-error { border: 1px solid #d32f2f; background: #fdecea; color: #d32f2f; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; }
+.alert-error ul { margin: 8px 0 0; padding-left: 20px; }
+```
+
+**8. 構文チェックとキャッシュのクリア**
+
+```bash
+php artisan view:cache && php artisan view:clear
+php artisan config:clear
+```
+
+**9. ブラウザで動作確認**
+
+```bash
+php artisan serve
+```
+
+- `http://127.0.0.1:8000/articles/create` → フォームが表示される
+- 空のまま送信 → 「タイトルは必須です。」「本文は必須です。」
+- タイトルに101文字入れて送信 → 「タイトルは100文字以下でなくてはなりません。」が表示され、入力した文字列と本文がフォームに残る
+- 正常な値で送信 → 「記事を保存しました」
+
+#### Laravel と Rails の対応表（バリデーション）
+
+| 項目 | Laravel | Rails |
+|---|---|---|
+| 検証の記述場所 | FormRequest の `rules()` | モデルの `validates` |
+| 単発の検証 | `$request->validate([...])` | `validates` / `validate` |
+| 必須 | `'required'` | `presence: true` |
+| 最大文字数 | `'max:100'` | `length: { maximum: 100 }` |
+| 許可する属性の制限 | モデルの `$fillable` / `$guarded` | コントローラの Strong Parameters（`permit`） |
+| 認可 | FormRequest の `authorize()` | Pundit / CanCanCan などのポリシー |
+| 検証済みデータの取得 | `$request->validated()` | `params.require(...).permit(...)` |
+| 検証失敗時 | 302 リダイレクト＋セッションに `$errors` / 旧入力 | `render :new`（モデルの `errors` を保持） |
+| エラーの参照 | `$errors->first('title')` / `@error('title')` | `@article.errors[:title]` |
+| 入力値の復元 | `old('title')` を明示 | フォームビルダーが自動で復元 |
+| 日本語化 | `lang/ja/validation.php` + `APP_LOCALE=ja` | `config/locales/ja.yml` + `config.i18n.default_locale` |
 
 ---
 
