@@ -66,7 +66,7 @@ $user = App\Models\User::factory()->create([
 **3. 作成した User を取得・確認**
 
 ```php
-// 最初の1を取得して配列で確認
+// 最初の1件を取得して配列で確認
 App\Models\User::first()->toArray();
 
 // 全件取得
