@@ -47,6 +47,20 @@
             @enderror
         </div>
 
+        <div class="field">
+            <label for="published_at">公開日時（空欄なら未公開）</label>
+            <input
+                type="datetime-local"
+                id="published_at"
+                name="published_at"
+                value="{{ old('published_at') }}"
+                class="@error('published_at') is-invalid @enderror"
+            >
+            @error('published_at')
+                <p class="error-message">{{ $message }}</p>
+            @enderror
+        </div>
+
         <button type="submit">保存する</button>
     </form>
 

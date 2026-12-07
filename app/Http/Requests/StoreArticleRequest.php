@@ -24,6 +24,7 @@ class StoreArticleRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:100'],
             'body' => ['required', 'string'],
+            'published_at' => ['nullable', 'date'],
         ];
     }
 }

@@ -3,55 +3,73 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreArticleRequest;
-use Illuminate\Http\Request;
+use App\Http\Requests\UpdateArticleRequest;
+use App\Models\Article;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\View\View;
 
 class ArticleController extends Controller
 {
-    private function articles(): array
+    /**
+     * 公開済みの記事だけを表示する一覧。
+     */
+    public function index(): View
     {
-        return [
-            ['id' => 1, 'title' => 'Bladeの基本', 'body' => 'レイアウト継承は <strong>@extends</strong> を使う'],
-            ['id' => 2, 'title' => 'コンポーネント', 'body' => '<em>x-card</em> とスロットで部品化'],
-            ['id' => 3, 'title' => 'ディレクティブ', 'body' => '@foreach と @if で繰り返しと分岐'],
-        ];
+        $articles = Article::published()
+            ->orderBy('published_at', 'desc')
+            ->get();
+
+        return view('articles.index', ['articles' => $articles]);
     }
 
-    public function index()
+    /**
+     * 管理用の全件一覧。公開済みかどうかを区別して表示する。
+     */
+    public function all(): View
     {
-        return view('articles.index', ['articles' => $this->articles()]);
+        $articles = Article::orderByDesc('published_at')->get();
+
+        return view('articles.all', ['articles' => $articles]);
     }
 
-    public function create()
+    public function create(): View
     {
         return view('articles.create');
     }
 
-    public function store(StoreArticleRequest $request)
+    public function store(StoreArticleRequest $request): RedirectResponse
     {
-        return '記事を保存しました';
+        // $fillable にある属性だけが代入される。title / body / published_at 以外の
+        // キーがリクエストに混ざっていてもここでは保存されない。
+        $article = Article::create($request->validated());
+
+        return redirect()->route('articles.show', $article)
+            ->with('status', '記事を保存しました');
     }
 
-    public function show(string $id)
+    public function show(Article $article): View
     {
-        $article = collect($this->articles())->firstWhere('id', (int) $id);
-
-        abort_if($article === null, 404);
-
         return view('articles.show', ['article' => $article]);
     }
 
-    public function edit(string $id)
+    public function edit(Article $article): View
     {
-        return '記事編集フォーム: ID = ' . $id;
+        return view('articles.edit', ['article' => $article]);
     }
 
-    public function update(Request $request, string $id)
+    public function update(UpdateArticleRequest $request, Article $article): RedirectResponse
     {
-        return '記事を更新しました: ID = ' . $id;
+        $article->update($request->validated());
+
+        return redirect()->route('articles.show', $article)
+            ->with('status', '記事を更新しました');
     }
 
-    public function destroy(string $id)
+    public function destroy(Article $article): RedirectResponse
     {
-        return '記事を削除しました: ID = ' . $id;
+        $article->delete();
+
+        return redirect()->route('articles.index')
+            ->with('status', '記事を削除しました');
     }
 }

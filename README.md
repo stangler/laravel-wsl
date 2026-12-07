@@ -3,7 +3,7 @@
 Laravel 学び直し用のリポジトリです。WSL 上の環境構築手順と、学習ダッシュボードで進めた内容のメモをここに残します。あとから見直して復習するための記録です。
 
 - 学習の進め方：ダッシュボードのモジュール順に、1日1時間ペースを目安
-- 進捗サマリ：**4 / 14 モジュール完了**（フェーズ1 進行中）
+- 進捗サマリ：**5 / 14 モジュール完了**（フェーズ1 進行中）
 
 ---
 
@@ -686,8 +686,532 @@ php artisan serve
 | 日本語化 | `lang/ja/validation.php` + `APP_LOCALE=ja` | `config/locales/ja.yml` + `config.i18n.default_locale` |
 
 ---
+### 5. Eloquent基礎 — 2026-12-06 ✅ 完了
+
+**やったこと**
+
+- モジュール4までは記事データをコントローラ内の配列（ハードコード）で返していたため、Eloquent の実体がなかった。`articles` テーブルを新規作成し、`php artisan make:migration create_articles_table` で `title` / `body` / `published_at`（nullable timestamp）を持つテーブルを作った
+- `php artisan make:model Article --factory` で `Article` モデルと `ArticleFactory` を生成
+- `Article` モデルに `$fillable = ['title', 'body', 'published_at']` を定義し、`create()` / `update()` でマスアサインメントが効くようにした
+- `casts()` で `published_at` を `datetime` に型キャストし、ビューで `$article->published_at->format(...)` とCarbonとして扱えるようにした
+- ローカルスコープ `scopePublished()` を定義（`published_at` が null でなく、現在時刻以前のものだけ）
+- 一覧画面は `Article::published()->orderBy('published_at', 'desc')` で取得。加えて、管理用の全件一覧 `/articles/all` を追加し、公開状態（公開済み / 公開予定 / 未公開）をバッジで表示
+- コントローラを全面的に Eloquent ベースに変更。`Route::resource` のルートモデルバインディングを使い、`show(Article $article)` のようにモデルを受け取る形に変更。`store` / `update` は `Article::create($request->validated())` / `$article->update($request->validated())` でマスアサインメント経由の保存にした
+- `UpdateArticleRequest` を新設し、編集フォームでもモジュール4と同じバリデーション（title必須・最大100文字、body必須）が効くようにした
+- コレクション操作の例として、一覧画面に `map`（タイトルを配列化）と `filter`（本文が30文字以上の記事を抽出）を表示
+- `ArticleFactory` に `published()` / `scheduled()` / `unpublished()` の状態を追加し、feature テスト16件（CRUD / スコープ / マスアサインメント）を作成して実行
+
+**Rails との違いメモ**
+
+- **ActiveRecord に対する Eloquent**。どちらも Active Record パターン（モデルが DB の 1 行を表す）だが、Rails の ActiveRecord は 1 モデル 1 ファイルにバリデーション・関係・スコープを全部書けるのに対し、Laravel は「バリデーションは FormRequest」「それ以外はモデル」という役割分担が既定になっている。モデルがバリデーションを持たないのは Laravel の思想として大きい違い
+- **スコープ**。Rails の `scope :published, -> { where(published: true) }` と Laravel の `scopePublished()` はほぼ同じもの。どちらも「呼び出し側にだけ効くローカルスコープ」と「全クエリに効くグローバルスコープ（`addGlobalScope`）」を区別する。ただし Laravel 13 では `scope` プレフィクス方式に加えて `#[Scope]` 属性も使えるので、Boost のガイドラインは `#[Scope] protected function published(Builder $query): Builder` を推している。このリポジトリでは要件どおり `scopePublished()` のプレフィクス方式で書いた（プレフィクスも `Model::hasNamedScope()` で正式にサポートされている）
+- **attr_accessible → Strong Parameters → `$fillable`**。Rails 3.2 で `attr_accessible` が deprecated になり、Rails 4 以降は Strong Parameters（`params.require(:article).permit(...)`）に置き換えられた。Laravel の `$fillable` はこの Strong Parameters に相当する。ただし置き換わり先が違う。Rails は**コントローラ側**で許可する属性を決めるのに対し、Laravel は**モデル側**の `$fillable` / `$guarded` で決める。「許可する属性の制限」の置き場所だけが違うので、Rails から Laravel へ移るときの混乱はこの点
+- **`$fillable` と `$guarded` の関係**。`$fillable` は許可リスト、`$guarded` は禁止リスト。`$guarded = []`（何も禁止しない）は「全属性一括代入OK」を意味するが、`Article::create($request->all())` のような 無防備な使い方になりがち。Laravel の推奨は `$fillable` で許可する列を明示すること
+- **クエリビルダ**。Rails の `where` / `order` / `includes` はすべて ActiveRecord のメソッドでチェーンできる。Laravel も `where` / `orderBy` / `with` は同じ形状で、`Article::where(...)` の `Article::` が Rails の `Article.where(...)` に相当する。ただし Eloquent モデル経由のクエリと「生」のクエリビルダ（`DB::table('articles')->where(...)`）は別物で、後者ではモデルの casts もスコープも効かない
+- **コレクション操作**。Rails の `map` / `select` / `reject` は Enumerable のメソッドで、`select` が「条件に合うものを残す」filter 相当、Laravel の `filter` がこれに当たる。Laravel の `map` も `Enumerable#map` とほぼ同じで、ブロックの戻り値が新しいコレクションになる。`->all()` で素の配列に変換できる（`toArray()` は全属性、`all()` はモデル配列）
+- **リレーションの定義**。Rails は `has_many :comments` のようにモデル内に書くが、Laravel は同じ。ただし Laravel 13 では戻り値の型を `HasMany` / `BelongsTo` と明示する（Boost ガイドライン）。今回 Relation は使っていないので未使用
+
+**つまずいた点・注意点**
+
+- **`articles` テーブルが存在しなかった**。モジュール4までに使っていたデータはすべてコントローラの配列リテラルで、DB を一切触っていなかった。そのため「既存テーブルに published_at を追加する」のではなく、まず `create_articles_table` マイグレーションを作る必要があった。マイグレーション名は `php artisan make:migration create_articles_table` で生成する（`add_published_at_to_articles_table` ではない）
+- **`$fillable` は「保存させない」じゃなくて「無視する」**。`Article::create(['title' => 'x', 'id' => 9999])` をしても例外は出ず、`id` は黙って捨てられて DB の自動採番値が入る。FormRequest の `validated()` は「ルールに書かれたキーだけ」を返すので、`validated()` を使えば FormRequest 側でも `$fillable` 側でも二重にフィルタされる
+- **`$request->validated()` は `$request->all()` とは別物**。`all()` はリクエストの入力をそのまま返すので、ルールに無いキー（`id` など）が混ざる。バリデーションルールに無いキーは `validated()` に含まれないため、`create($request->validated())` なら二重に安全
+- **`published_at` の時刻比較は「<=」**。`where('published_at', '<=', now())` にすると、`published_at` が現在時刻ちょうどの記事は含まれる（`<=` だから）。1秒後のデータは含まれない。DB は `Y-m-d H:i:s` 形式で保存するので、`now()` の秒未満は切り捨てられ、微小なズレは出ない
+- **`datetime-local` 入力のフォーマット**。`<input type="datetime-local">` は `2026-12-06T13:30` 形式で値を返す。DB は `Y-m-d H:i:s` 形式なので形式が違うが、Eloquent の `datetime` cast がCarbon として解釈して自動変換して、別途 `Carbon::parse()` を呼ぶ必要はない（`2020-06-06T13:30` → `2020-06-06 13:30:00` で保存される）
+- **スコープは呼び出し側だけ**。`Article::published()` を定義しても、`Article::all()` が自動的に公開済みだけになるわけではない。グローバルスコープ（`addGlobalScope`）にすれば全クエリに効くが、その反面管理画面でも公開済みしか取れなくなる。Boost のガイドラインもグローバルスコープは「全クエリに適用される制約（ソフトデリートやマルチテナントなど）」に絞ることを推奨している
+- **tinker でデータを消すと ID の採番は戻らない**。`Article::query()->delete()` しても SQLite の autoincrement は継続し、次の ID が空洞になる。`sqlite_sequence` を触らないと戻らない
+- **`ExampleTest` はモジュール4の時点から失敗していた**。`/` ルートがモジュール2でコメントアウトされたままなので、`GET /` は 404。これは今回の変更とは無関係な既存の問題
+- **`php artisan serve` の CSRF トークンはセッションとセットで取得**。詳細ページのトークンだけを取り直して別セッションから POST すると 419（CSRF トークン不一致）になる。検証スクリプトでは `curl -c/-b` で同じ cookie ファイルを使い続ける
+
+#### 手を動かす課題：Article モデルに CRUD と公開済みスコープを実装する
+
+**1. マイグレーションを生成して articles テーブルを作る**
+
+```bash
+php artisan make:migration create_articles_table
+```
+
+`database/migrations/2026_12_06_043833_create_articles_table.php`
+
+```php
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('articles', function (Blueprint $table) {
+            $table->id();
+            $table->string('title');
+            $table->text('body');
+            $table->timestamp('published_at')->nullable();
+            $table->timestamps();
+
+            $table->index('published_at');
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('articles');
+    }
+};
+```
+
+```bash
+php artisan migrate
+```
+
+**2. Article モデルと factory を生成**
+
+```bash
+php artisan make:model Article --factory
+```
+
+**3. Article モデルに `$fillable`・casts・スコープを実装（`app/Models/Article.php`）**
+
+```php
+<?php
+
+namespace App\Models;
+
+use Database\Factories\ArticleFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class Article extends Model
+{
+    /** @use HasFactory<ArticleFactory> */
+    use HasFactory;
+
+    /**
+     * 一括代入（マスアサインメント）を許可する属性。
+     *
+     * ここに無い属性は create() / update() に渡しても保存されない。
+     * 対になる $guarded は「禁止する属性」を指定する方式なので、新しい属性を
+     * 追加したときに黙って通ってしまう。許可する列を明示する $fillable の方が安全。
+     *
+     * @var list<string>
+     */
+    protected $fillable = [
+        'title',
+        'body',
+        'published_at',
+    ];
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'published_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * 公開済みの記事だけを取り出すスコープ。
+     *
+     * published_at が null（未公開）ではなく、現在時刻以前のものだけを対象にする。
+     * スコープは呼び出したクエリにだけ効く（例: Article::published()->orderBy('published_at', 'desc')）ため、
+     * 管理画面などで全件を取りたいときはスコープを使わずにクエリを書く。
+     *
+     * @param  Builder<Article>  $query
+     * @return Builder<Article>
+     */
+    public function scopePublished(Builder $query): Builder
+    {
+        return $query
+            ->whereNotNull('published_at')
+            ->where('published_at', '<=', now());
+    }
+}
+```
+
+**4. Factory に状態を定義（`database/factories/ArticleFactory.php`）**
+
+```php
+<?php
+
+namespace Database\Factories;
+
+use App\Models\Article;
+use Illuminate\Database\Eloquent\Factories\Factory;
+
+/**
+ * @extends Factory<Article>
+ */
+class ArticleFactory extends Factory
+{
+    /**
+     * Define the model's default state.
+     *
+     * @return array<string, mixed>
+     */
+    public function definition(): array
+    {
+        $title = fake()->unique()->sentence(4);
+
+        return [
+            'title' => $title,
+            'body' => fake()->paragraph(),
+            'published_at' => now()->subDay(),
+        ];
+    }
+
+    /**
+     * Indicate that the article is published in the past.
+     */
+    public function published(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'published_at' => now()->subDay(),
+        ]);
+    }
+
+    /**
+     * Indicate that the article is scheduled for the future.
+     */
+    public function scheduled(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'published_at' => now()->addDay(),
+        ]);
+    }
+
+    /**
+     * Indicate that the article is not published yet.
+     */
+    public function unpublished(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'published_at' => null,
+        ]);
+    }
+}
+```
+
+**5. コントローラを Eloquent ベースに変更（`app/Http/Controllers/ArticleController.php`）**
+
+```php
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\StoreArticleRequest;
+use App\Http\Requests\UpdateArticleRequest;
+use App\Models\Article;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\View\View;
+
+class ArticleController extends Controller
+{
+    /**
+     * 公開済みの記事だけを表示する一覧。
+     */
+    public function index(): View
+    {
+        $articles = Article::published()
+            ->orderBy('published_at', 'desc')
+            ->get();
+
+        return view('articles.index', ['articles' => $articles]);
+    }
+
+    /**
+     * 管理用の全件一覧。公開済みかどうかを区別して表示する。
+     */
+    public function all(): View
+    {
+        $articles = Article::orderByDesc('published_at')->get();
+
+        return view('articles.all', ['articles' => $articles]);
+    }
+
+    public function create(): View
+    {
+        return view('articles.create');
+    }
+
+    public function store(StoreArticleRequest $request): RedirectResponse
+    {
+        // $fillable にある属性だけが代入される。title / body / published_at 以外の
+        // キーがリクエストに混ざっていてもここでは保存されない。
+        $article = Article::create($request->validated());
+
+        return redirect()->route('articles.show', $article)
+            ->with('status', '記事を保存しました');
+    }
+
+    public function show(Article $article): View
+    {
+        return view('articles.show', ['article' => $article]);
+    }
+
+    public function edit(Article $article): View
+    {
+        return view('articles.edit', ['article' => $article]);
+    }
+
+    public function update(UpdateArticleRequest $request, Article $article): RedirectResponse
+    {
+        $article->update($request->validated());
+
+        return redirect()->route('articles.show', $article)
+            ->with('status', '記事を更新しました');
+    }
+
+    public function destroy(Article $article): RedirectResponse
+    {
+        $article->delete();
+
+        return redirect()->route('articles.index')
+            ->with('status', '記事を削除しました');
+    }
+}
+```
+
+**6. ルートに管理用の全件一覧を追加（`routes/web.php`）**
+
+```php
+<?php
+
+use App\Http\Controllers\ArticleController;
+use Illuminate\Support\Facades\Route;
+
+// Route::get('/', function () {
+//     return view('welcome');
+// });
+
+// 管理用の全件一覧。resource の /articles より先に定義する。
+Route::get('articles/all', [ArticleController::class, 'all'])
+    ->name('articles.all');
+
+Route::resource('articles', ArticleController::class);
+```
+
+**7. 一覧画面：コレクション操作の例（`resources/views/articles/index.blade.php`）**
+
+```html
+@extends('layouts.app')
+
+@section('title', '記事一覧')
+
+@section('content')
+    <h1>記事一覧（公開済みのみ）</h1>
+
+    <p>
+        <a href="{{ route('articles.create') }}">新規作成</a> /
+        <a href="{{ route('articles.all') }}">管理用（すべて）</a>
+    </p>
+
+    @if (count($articles) === 0)
+        <p>公開済みの記事なし</p>
+    @else
+        <ul>
+            @foreach ($articles as $article)
+                <li>
+                    <a href="{{ route('articles.show', $article) }}">{{ $article->title }}</a>
+                    <small>（{{ $article->published_at->format('Y-m-d H:i') }} 公開）</small>
+                </li>
+            @endforeach
+        </ul>
+    @endif
+
+    {{-- コレクション操作（map / filter）の例 --}}
+    <section class="collection-demo">
+        <h2>コレクション操作の例</h2>
+
+        <h3>map：公開済み記事のタイトル一覧を配列にする</h3>
+        @php
+            $titles = $articles->map(fn (App\Models\Article $article) => $article->title)->all();
+        @endphp
+        <ul>
+            @foreach ($titles as $title)
+                <li>{{ $title }}</li>
+            @endforeach
+        </ul>
+
+        <h3>filter：本文が30文字以上の記事だけを取り出す</h3>
+        @php
+            $longBodies = $articles->filter(
+                fn (App\Models\Article $article) => mb_strlen($article->body) >= 30
+            );
+        @endphp
+        <p>{{ $longBodies->count() }} 件 / 全 {{ $articles->count() }} 件</p>
+        <ul>
+            @foreach ($longBodies as $article)
+                <li>{{ $article->title }}（{{ mb_strlen($article->body) }} 文字）</li>
+            @endforeach
+        </ul>
+    </section>
+@endsection
+```
+
+**8. tinker でスコープの動作を確認する**
+
+```bash
+php artisan tinker
+```
+
+```php
+// 過去・未来・null の3パターンを作る
+$article = App\Models\Article::create([
+    'title' => '過去の記事',
+    'body' => '本文',
+    'published_at' => now()->subDay(),
+]);
+App\Models\Article::create([
+    'title' => '未来の記事',
+    'body' => '本文',
+    'published_at' => now()->addDay(),
+]);
+App\Models\Article::create([
+    'title' => '未公開の記事',
+    'body' => '本文',
+    'published_at' => null,
+]);
+
+// 公開済みスコープ：過去のものだけ 取れる
+App\Models\Article::published()->orderBy('published_at', 'desc')->pluck('title');
+
+// 全件
+App\Models\Article::orderBy('id')->pluck('title');
+
+// 境界値：現在時刻ちょうどは含まれる
+App\Models\Article::create([
+    'title' => 'ちょうど現在時刻',
+    'body' => '本文',
+    'published_at' => now(),
+]);
+App\Models\Article::published()->pluck('title');
+
+// コレクション操作
+$articles = App\Models\Article::published()->get();
+$articles->map(fn ($a) => $a->title)->all();               // タイトル配列
+$articles->filter(fn ($a) => mb_strlen($a->body) >= 30);   // 本文30文字以上
+
+// 後片付け
+App\Models\Article::query()->delete();
+```
+
+**9. feature テストで検証する**
+
+```bash
+php artisan make:test --phpunit PublishedScopeTest
+```
+
+```php
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Article;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Tests\TestCase;
+
+class PublishedScopeTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+
+    public function test_scope_includes_articles_published_in_the_past(): void
+    {
+        Article::factory()->published()->create(['title' => '公開済みの記事']);
+
+        $this->assertSame(
+            ['公開済みの記事'],
+            Article::published()->pluck('title')->all()
+        );
+    }
+
+    public function test_scope_excludes_articles_scheduled_for_the_future(): void
+    {
+        Article::factory()->scheduled()->create(['title' => '公開予定の記事']);
+
+        $this->assertSame([], Article::published()->pluck('title')->all());
+    }
+
+    public function test_scope_excludes_articles_without_a_published_at(): void
+    {
+        Article::factory()->unpublished()->create(['title' => '未公開の記事']);
+
+        $this->assertSame([], Article::published()->pluck('title')->all());
+    }
+
+    public function test_scope_includes_an_article_published_at_the_current_time(): void
+    {
+        $this->freezeTime();
+
+        Article::factory()->create(['title' => 'ちょうど現在時刻', 'published_at' => now()]);
+
+        $this->assertSame(
+            ['ちょうど現在時刻'],
+            Article::published()->pluck('title')->all()
+        );
+    }
+
+    public function test_scope_excludes_an_article_published_one_second_in_the_future(): void
+    {
+        $this->freezeTime();
+
+        Article::factory()->create(['title' => '1秒後の公開', 'published_at' => now()->addSecond()]);
+
+        $this->assertSame([], Article::published()->pluck('title')->all());
+    }
+}
+```
+
+```bash
+php artisan test --compact
+```
+
+**10. ブラウザで動作確認**
+
+```bash
+php artisan serve
+```
+
+- `http://127.0.0.1:8000/articles` → 公開済みの記事だけ表示。map / filter の結果も表示
+- `http://127.0.0.1:8000/articles/all` → 全件表示。公開状態ごとにバッジが変わる
+- `http://127.0.0.1:8000/articles/create` → フォーム表示。公開日時欄は未入力で OK
+- 作成 → 一覧に表示 → 編集 → 反映 → 削除、消える の流れを確認
+
+#### Laravel と Rails の対応表（Eloquent / ActiveRecord）
+
+| 項目 | Laravel（Eloquent） | Rails（ActiveRecord） |
+|---|---|---|
+| モデルの定義 | `app/Models/Article.php` | `app/models/article.rb` |
+| 一括代入の許可 | モデルの `$fillable` / `$guarded` | Strong Parameters（`params.require(:article).permit(...)`） |
+| データの作成 | `Article::create($data)` | `Article.new(article_params)` / `Article.create!(article_params)` |
+| データの更新 | `$article->update($data)` | `$article.update(article_params)` |
+| データの削除 | `$article->delete()` | `$article.destroy` |
+| スコープ（ローカル） | `scopePublished()` / `Article::published()` | `scope :published, -> { ... }` / `Article.published` |
+| スコープ（グローバル） | `addGlobalScope()` | `default_scope`（Rails 4 以降は削除） |
+| 条件検索 | `where('title', 'x')` | `where(title: 'x')` |
+| 並び替え | `orderBy('published_at', 'desc')` | `order(published_at: :desc)` |
+| 型の自動変換 | `casts()` メソッド | Rails 5 以降は型が自動で変換される |
+| 集合の操作 | `map` / `filter` / `pluck` / `all` | `map` / `select` / `pluck` / `to_a` |
+| 日時の扱い | `Carbon` インスタンス（`casts` で `'datetime'`） | `ActiveSupport::TimeWithZone` |
+| フォームの入力元 | `FormRequest` + `$request->validated()` | Strong Parameters + `validates` |
+| 呼び出し元から去哪里 | `->with('status', '...')` | `redirect_to @article, notice: '...'` |
+
+---
 
 ## セットアップ手順（モジュール1の詳細記録）
+
 
 ### 1. 前提条件
 
