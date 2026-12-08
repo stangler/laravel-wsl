@@ -7,6 +7,67 @@ Laravel 学び直し用のリポジトリです。WSL 上の環境構築手順�
 
 ---
 
+## セットアップ手順（モジュール1の詳細記録）
+
+
+### 1. 前提条件
+
+- WSL2 がインストール済みであること
+- Ubuntu（この手順では 22.04 Jammy を想定）がセットアップ済みであること
+
+### 2. mise のインストール（すでにインストール済みのため参考）
+
+```bash
+sudo apt update && sudo apt install -y curl git
+curl https://mise.run | sh
+```
+
+シェル設定ファイルに mise を読み込む設定を追加します。
+
+```bash
+echo 'eval "$(~/.local/bin/mise activate bash)"' >> ~/.bashrc
+source ~/.bashrc
+```
+
+### 3. PHP ビルドに必要な依存パッケージのインストール
+
+```bash
+sudo apt update
+sudo apt install -y \
+  autoconf bison build-essential curl gettext git libgd-dev \
+  libcurl4-openssl-dev libedit-dev libicu-dev libjpeg-dev \
+  libmysqlclient-dev libonig-dev libpng-dev libpq-dev libreadline-dev \
+  libsqlite3-dev libssl-dev libxml2-dev libzip-dev openssl \
+  pkg-config re2c zlib1g-dev libwebp-dev
+```
+
+### 4. PHP のインストール
+
+```bash
+mise use -g php@8.3
+```
+
+### 5. Composer のインストール（すでにインストール済みのため参考）
+
+```bash
+composer -V
+```
+
+### 6. Laravel プロジェクトの作成
+
+```bash
+composer create-project laravel/laravel my-app
+cd my-app
+```
+
+### 7. 開発サーバーの起動
+
+```bash
+php artisan serve
+```
+
+---
+
 ## 学習メモ
 
 モジュールごとに「やったこと」「Rails との違い」「つまずいた点」を残します。新しいモジュールが終わるたびに、下に追記していきます。
@@ -1207,67 +1268,6 @@ php artisan serve
 | 日時の扱い | `Carbon` インスタンス（`casts` で `'datetime'`） | `ActiveSupport::TimeWithZone` |
 | フォームの入力元 | `FormRequest` + `$request->validated()` | Strong Parameters + `validates` |
 | 呼び出し元から去哪里 | `->with('status', '...')` | `redirect_to @article, notice: '...'` |
-
----
-
-## セットアップ手順（モジュール1の詳細記録）
-
-
-### 1. 前提条件
-
-- WSL2 がインストール済みであること
-- Ubuntu（この手順では 22.04 Jammy を想定）がセットアップ済みであること
-
-### 2. mise のインストール（すでにインストール済みのため参考）
-
-```bash
-sudo apt update && sudo apt install -y curl git
-curl https://mise.run | sh
-```
-
-シェル設定ファイルに mise を読み込む設定を追加します。
-
-```bash
-echo 'eval "$(~/.local/bin/mise activate bash)"' >> ~/.bashrc
-source ~/.bashrc
-```
-
-### 3. PHP ビルドに必要な依存パッケージのインストール
-
-```bash
-sudo apt update
-sudo apt install -y \
-  autoconf bison build-essential curl gettext git libgd-dev \
-  libcurl4-openssl-dev libedit-dev libicu-dev libjpeg-dev \
-  libmysqlclient-dev libonig-dev libpng-dev libpq-dev libreadline-dev \
-  libsqlite3-dev libssl-dev libxml2-dev libzip-dev openssl \
-  pkg-config re2c zlib1g-dev libwebp-dev
-```
-
-### 4. PHP のインストール
-
-```bash
-mise use -g php@8.3
-```
-
-### 5. Composer のインストール（すでにインストール済みのため参考）
-
-```bash
-composer -V
-```
-
-### 6. Laravel プロジェクトの作成
-
-```bash
-composer create-project laravel/laravel my-app
-cd my-app
-```
-
-### 7. 開発サーバーの起動
-
-```bash
-php artisan serve
-```
 
 ---
 
